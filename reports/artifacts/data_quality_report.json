@@ -1,9 +1,11 @@
 {
-  "input": "data/samples/home_credit_sample.csv",
-  "n_rows": 500,
-  "n_cols": 5,
+  "input": "/var/folders/hc/wgwkrdf96h519xdpr6mbthk00000gn/T/tmpipdzgfm7/bad.csv",
+  "n_rows": 3,
+  "n_cols": 4,
   "missing_rate_max": 0.0,
-  "target_rate": 0.238,
-  "passed": true,
-  "errors": []
+  "target_rate": 1.0,
+  "passed": false,
+  "errors": [
+    "Valeurs TARGET invalides: [np.int64(2)]"
+  ]
 }
