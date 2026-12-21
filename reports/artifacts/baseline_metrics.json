@@ -1,0 +1,11 @@
+{
+  "run_id": "2bb0b53f63b1419e8dd3ecc539fccab9",
+  "val_roc_auc": 0.591,
+  "n_rows": 500,
+  "n_features": 3,
+  "features": [
+    "AMT_INCOME_TOTAL",
+    "AMT_CREDIT",
+    "CREDIT_TO_INCOME"
+  ]
+}

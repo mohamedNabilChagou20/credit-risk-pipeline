@@ -1,0 +1,7 @@
+data/raw/
+*.csv
+*.parquet
+__pycache__/
+.venv/
+mlruns/
+.DS_Store
