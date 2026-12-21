@@ -1,4 +1,6 @@
+import argparse
 import json
+import numpy as np
 from pathlib import Path
 
 import mlflow
@@ -17,12 +19,15 @@ FEATURES = ["AMT_INCOME_TOTAL", "AMT_CREDIT", "CREDIT_TO_INCOME"]
 
 
 def main() -> None:
-    df = pd.read_csv(DATA_PATH)
+    parser = argparse.ArgumentParser(description='Train baseline credit risk model')
+    parser.add_argument('--input', default=str(DATA_PATH), help='Input CSV path')
+    args = parser.parse_args()
+    df = pd.read_csv(args.input)
     if "CREDIT_TO_INCOME" not in df.columns and {"AMT_INCOME_TOTAL", "AMT_CREDIT"}.issubset(df.columns):
         income = pd.to_numeric(df["AMT_INCOME_TOTAL"], errors="coerce")
         credit = pd.to_numeric(df["AMT_CREDIT"], errors="coerce")
         df["CREDIT_TO_INCOME"] = credit / income.replace(0, pd.NA)
-    X = df[FEATURES]
+    X = df[FEATURES].replace([np.inf, -np.inf], np.nan)
     y = df["TARGET"]
 
     X_train, X_val, y_train, y_val = train_test_split(
