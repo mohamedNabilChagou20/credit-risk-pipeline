@@ -1,4 +1,3 @@
-import argparse
 import json
 from pathlib import Path
 
@@ -12,59 +11,55 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+DATA_PATH = Path("data/samples/home_credit_sample.csv")
+OUT_PATH = Path("reports/artifacts/baseline_metrics.json")
+FEATURES = ["AMT_INCOME_TOTAL", "AMT_CREDIT", "CREDIT_TO_INCOME"]
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", default="data/samples/home_credit_sample.csv")
-    parser.add_argument("--target", default="TARGET")
-    parser.add_argument("--experiment", default="home_credit_default_risk")
-    parser.add_argument("--out-json", default="reports/artifacts/baseline_metrics.json")
-    args = parser.parse_args()
-
-    df = pd.read_csv(args.input)
-    df = df.copy()
-    df["CREDIT_TO_INCOME"] = df["AMT_CREDIT"] / (df["AMT_INCOME_TOTAL"] + 1.0)
-
-    # Gouvernance : on exclut l'identifiant (SK_ID_CURR), la cible et les colonnes non numériques brutes
-    exclude_cols = {args.target, "SK_ID_CURR", "CODE_GENDER"}
-    feature_cols = [c for c in df.columns if c not in exclude_cols]
-    num_cols = df[feature_cols].select_dtypes(include="number").columns.tolist()
+    df = pd.read_csv(DATA_PATH)
+    if "CREDIT_TO_INCOME" not in df.columns and {"AMT_INCOME_TOTAL", "AMT_CREDIT"}.issubset(df.columns):
+        income = pd.to_numeric(df["AMT_INCOME_TOTAL"], errors="coerce")
+        credit = pd.to_numeric(df["AMT_CREDIT"], errors="coerce")
+        df["CREDIT_TO_INCOME"] = credit / income.replace(0, pd.NA)
+    X = df[FEATURES]
+    y = df["TARGET"]
 
     X_train, X_val, y_train, y_val = train_test_split(
-        df[num_cols],
-        df[args.target],
-        test_size=0.2,
-        random_state=42,
-        stratify=df[args.target],
+        X, y, test_size=0.2, random_state=42, stratify=y
     )
 
-    clf = Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler()),
-        ("model", LogisticRegression(max_iter=1000, class_weight="balanced")),
-    ])
+    model = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler()),
+            ("clf", LogisticRegression(max_iter=1000, random_state=42)),
+        ]
+    )
 
-    mlflow.set_experiment(args.experiment)
+    mlflow.set_experiment("home_credit_baseline")
     with mlflow.start_run() as run:
-        clf.fit(X_train, y_train)
-        val_probs = clf.predict_proba(X_val)[:, 1]
+        model.fit(X_train, y_train)
+        val_probs = model.predict_proba(X_val)[:, 1]
         auc = float(roc_auc_score(y_val, val_probs))
 
-        mlflow.log_param("n_features", len(num_cols))
-        mlflow.log_param("features", ",".join(num_cols))
+        mlflow.log_param("model_type", "Pipeline(SimpleImputer, StandardScaler, LogisticRegression)")
+        mlflow.log_param("n_rows", int(len(df)))
+        mlflow.log_param("n_features", int(len(FEATURES)))
         mlflow.log_metric("val_roc_auc", auc)
-        mlflow.sklearn.log_model(clf, name="model")
 
-        out_path = Path(args.out_json)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
+        input_example = X_train.head(3).astype(float)
+        mlflow.sklearn.log_model(model, name="model", input_example=input_example)
+
         payload = {
             "run_id": run.info.run_id,
             "val_roc_auc": round(auc, 4),
-            "n_rows": len(df),
-            "n_features": len(num_cols),
-            "features": num_cols,
+            "n_rows": int(len(df)),
+            "n_features": len(FEATURES),
+            "features": FEATURES,
         }
-        out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        OUT_PATH.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(json.dumps(payload, indent=2))
 
 
